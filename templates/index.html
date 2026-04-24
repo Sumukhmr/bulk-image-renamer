@@ -1,0 +1,703 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Bulk Image Renamer</title>
+<link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@400;500;600;700&family=Space+Mono:wght@400;700&display=swap" rel="stylesheet">
+<style>
+  :root {
+    --bg: #0f1117;
+    --surface: #1a1d27;
+    --surface-hover: #222633;
+    --border: #2a2e3d;
+    --border-active: #5b6ef5;
+    --text: #e4e6ef;
+    --text-muted: #7a7f96;
+    --accent: #5b6ef5;
+    --accent-glow: rgba(91, 110, 245, 0.25);
+    --success: #34d399;
+    --success-bg: rgba(52, 211, 153, 0.1);
+    --warning: #fbbf24;
+    --danger: #f87171;
+    --danger-bg: rgba(248, 113, 113, 0.08);
+    --radius: 12px;
+    --radius-sm: 8px;
+  }
+
+  * { margin: 0; padding: 0; box-sizing: border-box; }
+
+  body {
+    font-family: 'DM Sans', sans-serif;
+    background: var(--bg);
+    color: var(--text);
+    min-height: 100vh;
+  }
+
+  body::before {
+    content: '';
+    position: fixed;
+    inset: 0;
+    background:
+      radial-gradient(ellipse 80% 60% at 20% 10%, rgba(91, 110, 245, 0.06), transparent),
+      radial-gradient(ellipse 60% 50% at 80% 90%, rgba(139, 92, 246, 0.04), transparent);
+    pointer-events: none;
+  }
+
+  .app {
+    position: relative;
+    z-index: 1;
+    max-width: 1100px;
+    margin: 0 auto;
+    padding: 40px 24px 60px;
+  }
+
+  .header { text-align: center; margin-bottom: 40px; }
+
+  .header h1 {
+    font-family: 'Space Mono', monospace;
+    font-size: 2rem;
+    font-weight: 700;
+    background: linear-gradient(135deg, var(--text), var(--accent));
+    -webkit-background-clip: text;
+    -webkit-text-fill-color: transparent;
+    margin-bottom: 8px;
+  }
+
+  .header p { color: var(--text-muted); font-size: 0.95rem; }
+
+  .server-badge {
+    display: inline-flex;
+    align-items: center;
+    gap: 6px;
+    margin-top: 10px;
+    padding: 4px 12px;
+    background: var(--success-bg);
+    border: 1px solid rgba(52, 211, 153, 0.2);
+    border-radius: 20px;
+    font-size: 0.75rem;
+    color: var(--success);
+    font-family: 'Space Mono', monospace;
+  }
+
+  .server-badge::before {
+    content: '';
+    width: 6px;
+    height: 6px;
+    background: var(--success);
+    border-radius: 50%;
+    animation: pulse 2s infinite;
+  }
+
+  @keyframes pulse {
+    0%, 100% { opacity: 1; }
+    50% { opacity: 0.4; }
+  }
+
+  .main-grid {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 24px;
+    margin-bottom: 28px;
+  }
+
+  @media (max-width: 768px) { .main-grid { grid-template-columns: 1fr; } }
+
+  .card {
+    background: var(--surface);
+    border: 1px solid var(--border);
+    border-radius: var(--radius);
+    padding: 24px;
+    animation: fadeIn 0.4s ease both;
+  }
+  .card:nth-child(2) { animation-delay: 0.08s; }
+  .preview-card { animation-delay: 0.16s; }
+
+  @keyframes fadeIn {
+    from { opacity: 0; transform: translateY(8px); }
+    to { opacity: 1; transform: translateY(0); }
+  }
+
+  .card-title {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.8rem;
+    font-weight: 700;
+    text-transform: uppercase;
+    letter-spacing: 1.5px;
+    color: var(--accent);
+    margin-bottom: 16px;
+    display: flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  /* Drop Zone */
+  .drop-zone {
+    border: 2px dashed var(--border);
+    border-radius: var(--radius);
+    padding: 40px 20px;
+    text-align: center;
+    cursor: pointer;
+    transition: all 0.3s ease;
+    min-height: 200px;
+    display: flex;
+    flex-direction: column;
+    align-items: center;
+    justify-content: center;
+    gap: 12px;
+  }
+
+  .drop-zone:hover, .drop-zone.drag-over {
+    border-color: var(--accent);
+    background: var(--accent-glow);
+  }
+
+  .drop-zone.has-files { padding: 16px; min-height: auto; }
+
+  .drop-icon { font-size: 48px; color: var(--text-muted); }
+
+  .drop-text { color: var(--text-muted); font-size: 0.9rem; line-height: 1.6; }
+  .drop-text strong { color: var(--accent); cursor: pointer; }
+
+  .file-input { display: none; }
+
+  .file-list {
+    width: 100%;
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+    max-height: 400px;
+    overflow-y: auto;
+    padding-right: 4px;
+  }
+
+  .file-list::-webkit-scrollbar { width: 4px; }
+  .file-list::-webkit-scrollbar-thumb { background: var(--border); border-radius: 4px; }
+
+  .file-item {
+    display: flex;
+    align-items: center;
+    gap: 10px;
+    padding: 8px 12px;
+    background: var(--bg);
+    border-radius: var(--radius-sm);
+    font-size: 0.82rem;
+    cursor: grab;
+    user-select: none;
+    transition: background 0.15s;
+  }
+
+  .file-item:hover { background: var(--surface-hover); }
+  .file-item.dragging { opacity: 0.4; }
+  .file-item.drag-target { border-top: 2px solid var(--accent); }
+
+  .file-item-num {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    color: var(--text-muted);
+    min-width: 24px;
+  }
+
+  .file-item-thumb {
+    width: 32px; height: 32px;
+    border-radius: 4px;
+    object-fit: cover;
+    flex-shrink: 0;
+  }
+
+  .file-item-name {
+    flex: 1;
+    overflow: hidden;
+    text-overflow: ellipsis;
+    white-space: nowrap;
+  }
+
+  .file-item-remove {
+    background: none; border: none;
+    color: var(--text-muted); cursor: pointer;
+    padding: 2px; font-size: 1.1rem;
+    transition: color 0.15s;
+  }
+
+  .file-item-remove:hover { color: var(--danger); }
+
+  .file-count {
+    display: flex;
+    align-items: center;
+    justify-content: space-between;
+    margin-bottom: 10px;
+    width: 100%;
+  }
+
+  .file-count span {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    color: var(--text-muted);
+  }
+
+  .clear-all-btn {
+    background: none; border: none;
+    color: var(--danger);
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.78rem;
+    cursor: pointer;
+    padding: 4px 8px;
+    border-radius: 4px;
+    transition: background 0.15s;
+  }
+
+  .clear-all-btn:hover { background: var(--danger-bg); }
+
+  /* Sort toolbar */
+  .file-toolbar {
+    display: flex;
+    gap: 6px;
+    width: 100%;
+    margin-bottom: 8px;
+  }
+
+  .toolbar-btn {
+    background: var(--bg);
+    border: 1px solid var(--border);
+    color: var(--text-muted);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.68rem;
+    padding: 5px 10px;
+    border-radius: 6px;
+    cursor: pointer;
+    transition: all 0.15s;
+    white-space: nowrap;
+  }
+
+  .toolbar-btn:hover {
+    border-color: var(--accent);
+    color: var(--accent);
+    background: rgba(91, 110, 245, 0.08);
+  }
+
+  /* Names */
+  .names-textarea {
+    width: 100%;
+    min-height: 200px;
+    max-height: 400px;
+    background: var(--bg);
+    border: 1px solid var(--border);
+    border-radius: var(--radius-sm);
+    color: var(--text);
+    font-family: 'Space Mono', monospace;
+    font-size: 0.82rem;
+    line-height: 2;
+    padding: 14px 16px;
+    resize: vertical;
+    outline: none;
+    transition: border-color 0.2s;
+  }
+
+  .names-textarea:focus { border-color: var(--accent); }
+  .names-textarea::placeholder { color: var(--text-muted); opacity: 0.6; }
+
+  .names-hint {
+    margin-top: 10px;
+    font-size: 0.78rem;
+    color: var(--text-muted);
+  }
+
+  .name-count {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.75rem;
+    margin-top: 8px;
+  }
+
+  .name-count.match { color: var(--success); }
+  .name-count.mismatch { color: var(--warning); }
+
+  /* Preview */
+  .preview-card { grid-column: 1 / -1; }
+
+  .preview-table {
+    width: 100%;
+    border-collapse: collapse;
+    font-size: 0.85rem;
+  }
+
+  .preview-table thead th {
+    font-family: 'Space Mono', monospace;
+    font-size: 0.7rem;
+    text-transform: uppercase;
+    letter-spacing: 1px;
+    color: var(--text-muted);
+    text-align: left;
+    padding: 10px 12px;
+    border-bottom: 1px solid var(--border);
+  }
+
+  .preview-table tbody td {
+    padding: 10px 12px;
+    border-bottom: 1px solid rgba(42, 46, 61, 0.5);
+  }
+
+  .preview-table tbody tr:hover { background: rgba(91, 110, 245, 0.04); }
+
+  .preview-thumb { width: 36px; height: 36px; border-radius: 6px; object-fit: cover; }
+  .old-name { color: var(--text-muted); font-family: 'Space Mono', monospace; font-size: 0.78rem; }
+  .arrow-cell { color: var(--accent); text-align: center; font-size: 1.1rem; }
+  .new-name { color: var(--success); font-family: 'Space Mono', monospace; font-size: 0.78rem; font-weight: 700; }
+
+  /* Buttons */
+  .actions {
+    display: flex;
+    justify-content: center;
+    gap: 14px;
+    margin-top: 20px;
+  }
+
+  .btn {
+    font-family: 'DM Sans', sans-serif;
+    font-size: 0.9rem;
+    font-weight: 600;
+    padding: 14px 32px;
+    border-radius: var(--radius-sm);
+    border: none;
+    cursor: pointer;
+    transition: all 0.2s;
+    display: inline-flex;
+    align-items: center;
+    gap: 8px;
+  }
+
+  .btn-primary {
+    background: var(--accent);
+    color: white;
+    box-shadow: 0 4px 20px var(--accent-glow);
+  }
+
+  .btn-primary:hover {
+    background: #4a5de8;
+    transform: translateY(-1px);
+    box-shadow: 0 6px 28px var(--accent-glow);
+  }
+
+  .btn-primary:disabled { opacity: 0.4; cursor: not-allowed; transform: none; }
+
+  .btn-secondary {
+    background: var(--surface);
+    color: var(--text);
+    border: 1px solid var(--border);
+  }
+
+  .btn-secondary:hover { border-color: var(--accent); background: var(--surface-hover); }
+
+  /* Toast */
+  .toast {
+    position: fixed;
+    bottom: 30px;
+    left: 50%;
+    transform: translateX(-50%) translateY(100px);
+    background: var(--success);
+    color: #0f1117;
+    padding: 14px 28px;
+    border-radius: var(--radius-sm);
+    font-weight: 600;
+    font-size: 0.9rem;
+    opacity: 0;
+    transition: all 0.4s cubic-bezier(0.16, 1, 0.3, 1);
+    z-index: 100;
+    pointer-events: none;
+  }
+
+  .toast.show { opacity: 1; transform: translateX(-50%) translateY(0); }
+
+  .reorder-hint {
+    font-size: 0.72rem;
+    color: var(--text-muted);
+    opacity: 0.7;
+    margin-top: 6px;
+    text-align: center;
+  }
+
+  @keyframes spin { to { transform: rotate(360deg); } }
+</style>
+</head>
+<body>
+
+<div class="app">
+  <div class="header">
+    <h1>✏️ Bulk Image Renamer</h1>
+    <p>Drop images, enter names, save renamed - simple as that.</p>
+    <div class="server-badge">Flask backend connected</div>
+  </div>
+
+  <div class="main-grid">
+    <div class="card">
+      <div class="card-title">📷 Images</div>
+      <div class="drop-zone" id="dropZone">
+        <div class="drop-icon">📁</div>
+        <div class="drop-text">Drag & drop images here<br>or <strong id="browseBtn">browse files</strong></div>
+      </div>
+      <input type="file" class="file-input" id="fileInput" multiple accept="image/*">
+    </div>
+
+    <div class="card">
+      <div class="card-title">✏️ Names</div>
+      <textarea class="names-textarea" id="namesInput"
+        placeholder="Enter one name per line:&#10;bonjour_greeting&#10;merci_thanks&#10;au_revoir_goodbye&#10;..." spellcheck="false"></textarea>
+      <div class="names-hint">One name per line. Extensions are preserved automatically.</div>
+      <div class="name-count" id="nameCount"></div>
+    </div>
+
+    <div class="card preview-card" id="previewCard" style="display:none;">
+      <div class="card-title">👁️ Preview</div>
+      <div id="previewContent"></div>
+      <div class="actions">
+        <button class="btn btn-primary" id="saveBtn" disabled>💾 Save to Downloads</button>
+        <button class="btn btn-secondary" id="openFolderBtn" style="display:none;">📂 Open Folder</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="toast" id="toast"></div>
+
+<script>
+const dropZone = document.getElementById('dropZone');
+const fileInput = document.getElementById('fileInput');
+const browseBtn = document.getElementById('browseBtn');
+const namesInput = document.getElementById('namesInput');
+const nameCount = document.getElementById('nameCount');
+const previewCard = document.getElementById('previewCard');
+const previewContent = document.getElementById('previewContent');
+const saveBtn = document.getElementById('saveBtn');
+const openFolderBtn = document.getElementById('openFolderBtn');
+const toast = document.getElementById('toast');
+
+let imageFiles = [];
+let dragSrcIndex = null;
+let savedFolder = '';
+
+// Open folder in file explorer
+openFolderBtn.addEventListener('click', async () => {
+  if (!savedFolder) return;
+  try {
+    await fetch('/api/open-folder', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ folder: savedFolder })
+    });
+  } catch(e) {
+    showToast('Could not open folder');
+  }
+});
+
+// File handling
+browseBtn.addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
+dropZone.addEventListener('click', () => fileInput.click());
+fileInput.addEventListener('change', (e) => { addFiles(Array.from(e.target.files)); fileInput.value = ''; });
+
+['dragenter','dragover'].forEach(evt => {
+  dropZone.addEventListener(evt, (e) => { e.preventDefault(); dropZone.classList.add('drag-over'); });
+});
+['dragleave','drop'].forEach(evt => {
+  dropZone.addEventListener(evt, () => dropZone.classList.remove('drag-over'));
+});
+dropZone.addEventListener('drop', (e) => {
+  e.preventDefault();
+  addFiles(Array.from(e.dataTransfer.files).filter(f => f.type.startsWith('image/')));
+});
+
+function addFiles(files) {
+  files.filter(f => f.type.startsWith('image/')).forEach(file => {
+    imageFiles.push({ file, thumb: URL.createObjectURL(file) });
+  });
+  renderFileList();
+  updatePreview();
+}
+
+function renderFileList() {
+  if (imageFiles.length === 0) {
+    dropZone.innerHTML = `
+      <div class="drop-icon">📁</div>
+      <div class="drop-text">Drag & drop images here<br>or <strong id="browseBtn">browse files</strong></div>`;
+    document.getElementById('browseBtn').addEventListener('click', (e) => { e.stopPropagation(); fileInput.click(); });
+    dropZone.classList.remove('has-files');
+    return;
+  }
+
+  dropZone.classList.add('has-files');
+  let html = `<div class="file-count"><span>${imageFiles.length} image${imageFiles.length>1?'s':''} loaded</span>
+    <button class="clear-all-btn" id="clearAll">Clear all</button></div>
+    <div class="file-toolbar">
+      <button class="toolbar-btn" id="sortAsc">A → Z</button>
+      <button class="toolbar-btn" id="sortDesc">Z → A</button>
+      <button class="toolbar-btn" id="reverseBtn">Reverse</button>
+    </div>
+    <div class="file-list" id="fileList">`;
+  imageFiles.forEach((img, i) => {
+    html += `<div class="file-item" draggable="true" data-index="${i}">
+      <span class="file-item-num">${String(i+1).padStart(2,'0')}</span>
+      <img class="file-item-thumb" src="${img.thumb}" alt="">
+      <span class="file-item-name">${img.file.name}</span>
+      <button class="file-item-remove" data-index="${i}">×</button></div>`;
+  });
+  html += `</div><div class="reorder-hint">Drag to reorder</div>`;
+  dropZone.innerHTML = html;
+
+  // Sort & reverse handlers
+  document.getElementById('sortAsc').addEventListener('click', (e) => {
+    e.stopPropagation();
+    imageFiles.sort((a, b) => a.file.name.localeCompare(b.file.name, undefined, { numeric: true }));
+    renderFileList();
+    updatePreview();
+    showToast('Sorted A → Z');
+  });
+
+  document.getElementById('sortDesc').addEventListener('click', (e) => {
+    e.stopPropagation();
+    imageFiles.sort((a, b) => b.file.name.localeCompare(a.file.name, undefined, { numeric: true }));
+    renderFileList();
+    updatePreview();
+    showToast('Sorted Z → A');
+  });
+
+  document.getElementById('reverseBtn').addEventListener('click', (e) => {
+    e.stopPropagation();
+    imageFiles.reverse();
+    renderFileList();
+    updatePreview();
+    showToast('Order reversed');
+  });
+
+  document.getElementById('clearAll').addEventListener('click', (e) => {
+    e.stopPropagation();
+    imageFiles.forEach(img => URL.revokeObjectURL(img.thumb));
+    imageFiles = [];
+    renderFileList();
+    updatePreview();
+  });
+
+  dropZone.querySelectorAll('.file-item-remove').forEach(btn => {
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      const idx = parseInt(btn.dataset.index);
+      URL.revokeObjectURL(imageFiles[idx].thumb);
+      imageFiles.splice(idx, 1);
+      renderFileList();
+      updatePreview();
+    });
+  });
+
+  // Drag reorder
+  const items = dropZone.querySelectorAll('.file-item');
+  items.forEach(item => {
+    item.addEventListener('dragstart', (e) => {
+      dragSrcIndex = parseInt(item.dataset.index);
+      item.classList.add('dragging');
+      e.dataTransfer.effectAllowed = 'move';
+    });
+    item.addEventListener('dragend', () => {
+      item.classList.remove('dragging');
+      items.forEach(i => i.classList.remove('drag-target'));
+    });
+    item.addEventListener('dragover', (e) => {
+      e.preventDefault();
+      items.forEach(i => i.classList.remove('drag-target'));
+      item.classList.add('drag-target');
+    });
+    item.addEventListener('drop', (e) => {
+      e.preventDefault(); e.stopPropagation();
+      const targetIdx = parseInt(item.dataset.index);
+      if (dragSrcIndex !== null && dragSrcIndex !== targetIdx) {
+        const [moved] = imageFiles.splice(dragSrcIndex, 1);
+        imageFiles.splice(targetIdx, 0, moved);
+        renderFileList();
+        updatePreview();
+      }
+    });
+  });
+}
+
+namesInput.addEventListener('input', updatePreview);
+
+function getNames() {
+  return namesInput.value.split('\n').filter(n => n.trim()).map(n => n.trim());
+}
+
+function updatePreview() {
+  const names = getNames();
+  const imgCount = imageFiles.length;
+
+  if (names.length > 0 && imgCount > 0) {
+    nameCount.className = names.length === imgCount ? 'name-count match' : 'name-count mismatch';
+    nameCount.textContent = names.length === imgCount
+      ? `✓ ${names.length} names match ${imgCount} images`
+      : `⚠ ${names.length} names vs ${imgCount} images - will pair up to ${Math.min(names.length, imgCount)}`;
+  } else if (names.length > 0) {
+    nameCount.className = 'name-count';
+    nameCount.textContent = `${names.length} name${names.length>1?'s':''} entered`;
+  } else {
+    nameCount.textContent = '';
+  }
+
+  if (!imgCount || !names.length) {
+    previewCard.style.display = 'none';
+    saveBtn.disabled = true;
+    return;
+  }
+
+  previewCard.style.display = '';
+  const pairs = Math.min(imgCount, names.length);
+  let html = `<table class="preview-table"><thead><tr><th></th><th>Original</th><th></th><th>New Name</th></tr></thead><tbody>`;
+  for (let i = 0; i < pairs; i++) {
+    const ext = imageFiles[i].file.name.substring(imageFiles[i].file.name.lastIndexOf('.'));
+    html += `<tr>
+      <td><img class="preview-thumb" src="${imageFiles[i].thumb}" alt=""></td>
+      <td class="old-name">${imageFiles[i].file.name}</td>
+      <td class="arrow-cell">→</td>
+      <td class="new-name">${names[i]}${ext}</td></tr>`;
+  }
+  html += '</tbody></table>';
+  previewContent.innerHTML = html;
+  saveBtn.disabled = false;
+}
+
+// Save renamed images to Downloads folder
+saveBtn.addEventListener('click', async () => {
+  const names = getNames();
+  const pairs = Math.min(imageFiles.length, names.length);
+  if (!pairs) return;
+
+  saveBtn.disabled = true;
+  saveBtn.innerHTML = `⏳ Saving...`;
+
+  try {
+    const formData = new FormData();
+    formData.append('names', names.join('\n'));
+    for (let i = 0; i < pairs; i++) {
+      formData.append('images', imageFiles[i].file);
+    }
+
+    const resp = await fetch('/api/rename', { method: 'POST', body: formData });
+    const data = await resp.json();
+
+    if (data.success) {
+      savedFolder = data.folder;
+      openFolderBtn.style.display = '';
+      showToast(`✓ ${data.count} images saved to Downloads`);
+    } else {
+      showToast('✗ ' + (data.error || 'Something went wrong'));
+    }
+  } catch (err) {
+    showToast('✗ Error: ' + err.message);
+  }
+
+  saveBtn.disabled = false;
+  saveBtn.innerHTML = `💾 Save to Downloads`;
+});
+
+function showToast(msg) {
+  toast.textContent = msg;
+  toast.classList.add('show');
+  setTimeout(() => toast.classList.remove('show'), 3500);
+}
+</script>
+</body>
+</html>
