@@ -22,7 +22,7 @@ A Flask web application for bulk renaming images with custom names. Features a b
 ### 1. Clone the repository
 
 ```bash
-git clone https://github.com/yourusername/image-renamer.git
+git clone https://github.com/yourusername/bulk-image-renamer.git
 cd image-renamer
 ```
 
